@@ -119,7 +119,7 @@ Open your repository on GitHub → **Settings → Secrets and variables → Acti
 | `OWNER_ID` | Yes | Primary owner's numeric Telegram user ID |
 | `ASSISTANT_1_SESSION` | Yes | Pyrogram/Kurigram session string for Assistant 1 |
 | `ASSISTANT_2_SESSION` … `ASSISTANT_6_SESSION` | No | Optional extra assistant session strings |
-| `YTDLP_COOKIES` | No | Optional Netscape `cookies.txt` content for `yt-dlp` (written to `temp/cookies.txt` with `0600` and deleted after exit) |
+| `YTDLP_COOKIES` | No | Optional Netscape `cookies.txt` content for `yt-dlp` (normalized, validated, written with `0600` to `temp/cookies.txt`, and deleted after exit). You can also use `YTDLP_COOKIES_B64` (base64-encoded `cookies.txt`) to avoid clipboard tab/newline changes. |
 | `YTDLP_PROXY` | No | Optional proxy URL for `yt-dlp` |
 | `WEB_SESSION_SECRET` | No | Optional random secret for signing dashboard session cookies |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | No | Optional Spotify credentials |

@@ -160,14 +160,60 @@ jobs:
         if: steps.check_secrets.outputs.ready == 'true'
         env:
           YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
+          YTDLP_COOKIES_B64: ${{ secrets.YTDLP_COOKIES_B64 }}
         run: |
-          if [ -n "$YTDLP_COOKIES" ]; then
-            mkdir -p temp
-            umask 077
-            printf '%s\n' "$YTDLP_COOKIES" > temp/cookies.txt
-            echo "YTDLP_COOKIES_FILE=temp/cookies.txt" >> "$GITHUB_ENV"
-            echo "Loaded optional yt-dlp cookies."
-          fi
+          PYTHONPATH=. python - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          from music.resolver import inspect_cookies_file, normalize_netscape_cookies
+
+          raw = os.environ.get("YTDLP_COOKIES", "")
+          b64 = os.environ.get("YTDLP_COOKIES_B64", "").strip()
+          if not raw.strip() and b64:
+              try:
+                  raw = base64.b64decode(b64).decode("utf-8", errors="replace")
+              except Exception as exc:
+                  print(f"::error::YTDLP_COOKIES_B64 is not valid base64: {type(exc).__name__}")
+                  raise SystemExit(1)
+
+          if not raw.strip():
+              print(
+                  "::warning::Neither YTDLP_COOKIES nor YTDLP_COOKIES_B64 secret is set — "
+                  "YouTube usually blocks GitHub Actions IPs with 'Sign in to confirm you're not a bot'."
+              )
+              raise SystemExit(0)
+
+          Path("temp").mkdir(parents=True, exist_ok=True)
+          out = Path("temp/cookies.txt")
+          cleaned = normalize_netscape_cookies(raw)
+          fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+          with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+              fh.write(cleaned)
+
+          status = inspect_cookies_file(out)
+          if not status["valid"]:
+              print(f"::error::YTDLP_COOKIES is invalid: {status['error']}")
+              raise SystemExit(1)
+          if status["youtube"] == 0 or not status["has_auth"]:
+              print(
+                  f"::warning::Loaded yt-dlp cookies ({status['total']} total, "
+                  f"{status['youtube']} YouTube, auth={status['has_auth']}). "
+                  "Missing YouTube auth cookies (LOGIN_INFO + SAPISID/1PAPISID/3PAPISID) — "
+                  "check that your export is tab-separated Netscape format from a logged-in YouTube session."
+              )
+          else:
+              print(
+                  f"Loaded yt-dlp cookies: {status['total']} total, "
+                  f"{status['youtube']} YouTube, auth=True."
+              )
+
+          gh_env = os.environ.get("GITHUB_ENV")
+          if gh_env:
+              with open(gh_env, "a", encoding="utf-8") as fh:
+                  fh.write("YTDLP_COOKIES_FILE=temp/cookies.txt\n")
+          PY
 
       - name: Run Akshita Music Bot
         if: steps.check_secrets.outputs.ready == 'true'

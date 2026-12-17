@@ -9,3 +9,5 @@ cache/
 logs/*.log
 sessions/
 backups/
+temp/
+*cookies*.txt

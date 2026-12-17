@@ -140,7 +140,16 @@ def register_handlers(bot, supervisor, stats, owner_id, admin=None, config=None)
             )
         except Exception as e:
             log.exception("Unable to queue media for chat %s", m.chat.id)
-            await m.reply_text(f"❌ Unable to queue media: {type(e).__name__}")
+            err_lower = str(e).lower()
+            if "sign in to confirm" in err_lower and "not a bot" in err_lower:
+                await m.reply_text(
+                    "❌ YouTube blocked this request (bot check).\n"
+                    "Make sure fresh, valid Netscape YouTube cookies are configured "
+                    "(YTDLP_COOKIES secret or YTDLP_COOKIES_FILE) — if cookies were revoked, "
+                    "rotated, or exported from a flagged datacenter IP, export a fresh set."
+                )
+            else:
+                await m.reply_text(f"❌ Unable to queue media: {type(e).__name__}")
 
     @bot.on_message(filters.command("play"))
     async def play(_, m):
