@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,6 +30,25 @@ def _int(name: str, default: int = 0) -> int:
         return default
 
 
+def _int_list(name: str) -> list[int]:
+    raw = os.getenv(name)
+    if not raw or not raw.strip():
+        return []
+    result: list[int] = []
+    seen: set[int] = set()
+    for token in re.split(r"[\s,;]+", raw.strip()):
+        if not token:
+            continue
+        try:
+            value = int(token)
+        except ValueError:
+            continue
+        if value > 0 and value not in seen:
+            seen.add(value)
+            result.append(value)
+    return result
+
+
 def _bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None or not raw.strip():
@@ -46,7 +66,7 @@ class Config:
     web_host: str = "0.0.0.0"
     web_port: int = 8080
     web_base_url: str = "http://127.0.0.1:8080"
-    database_url: str = "sqlite:///data/tss_music.db"
+    database_url: str = "sqlite:///data/akshita_music.db"
     cache_dir: Path = Path("cache")
     cache_max_gb: int = 500
     min_free_disk_gb: int = 100
@@ -67,6 +87,10 @@ class Config:
     ytdlp_timeout: int = 30
     ytdlp_js_runtime: str = ""
     ytdlp_player_clients: str = ""
+    log_group_id: int = 0
+    sudo_users: list[int] = field(default_factory=list)
+    web_session_secret: str = ""
+    bot_username: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -79,8 +103,8 @@ class Config:
             assistant_sessions=sessions,
             web_host=_str("WEB_HOST", "0.0.0.0"),
             web_port=_int("WEB_PORT", 8080),
-            web_base_url=_str("WEB_BASE_URL", "http://127.0.0.1:8080"),
-            database_url=_str("DATABASE_URL", "sqlite:///data/tss_music.db"),
+            web_base_url=_str("WEB_BASE_URL", "http://127.0.0.1:8080").rstrip("/"),
+            database_url=_str("DATABASE_URL", "sqlite:///data/akshita_music.db"),
             cache_dir=Path(_str("CACHE_DIR", "cache")),
             cache_max_gb=_int("CACHE_MAX_GB", 500),
             min_free_disk_gb=_int("MIN_FREE_DISK_GB", 100),
@@ -101,6 +125,10 @@ class Config:
             ytdlp_timeout=_int("YTDLP_TIMEOUT", 30),
             ytdlp_js_runtime=_str("YTDLP_JS_RUNTIME"),
             ytdlp_player_clients=_str("YTDLP_PLAYER_CLIENTS"),
+            log_group_id=_int("LOG_GROUP_ID", 0),
+            sudo_users=_int_list("SUDO_USERS"),
+            web_session_secret=_str("WEB_SESSION_SECRET"),
+            bot_username=_str("BOT_USERNAME").lstrip("@"),
         )
 
     def validate(self) -> list[str]:

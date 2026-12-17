@@ -13,6 +13,7 @@ from core.player_supervisor import PlayerSupervisor
 from database.database import Database
 from database.repository import Repository
 from logging_setup import setup_logging
+from services.admin import AdminService
 from services.monitoring import Monitor
 from services.statistics import Statistics
 from telegram.callbacks import register_callbacks
@@ -24,7 +25,7 @@ async def main() -> None:
     config = Config.from_env()
     config.ensure_dirs()
     setup_logging(config.log_level)
-    log = logging.getLogger("tss")
+    log = logging.getLogger("akshita_music")
 
     errors = config.validate()
     if errors:
@@ -55,18 +56,20 @@ async def main() -> None:
         supervisor = PlayerSupervisor(config, assistants, repo)
         stats = Statistics(db)
         monitor = Monitor()
+        admin = AdminService(config, repo)
 
         bot = Client(
-            "tss_bot",
+            "akshita_music_bot",
             api_id=config.api_id,
             api_hash=config.api_hash,
             bot_token=config.bot_token,
             in_memory=True,
         )
-        register_handlers(bot, supervisor, stats, config.owner_id)
+        admin.set_bot(bot)
+        register_handlers(bot, supervisor, stats, config.owner_id, admin=admin, config=config)
         await register_callbacks(bot, supervisor)
 
-        app = create_web_app(config, supervisor, assistants, monitor, stats)
+        app = create_web_app(config, supervisor, assistants, monitor, stats, admin=admin)
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, config.web_host, config.web_port)
@@ -75,10 +78,14 @@ async def main() -> None:
         await bot.start()
         bot_started = True
         log.info(
-            "TSS Music started on %s:%s (yt-dlp method: %s)",
+            "Akshita Music Bot started on %s:%s (yt-dlp method: %s)",
             config.web_host,
             config.web_port,
             config.ytdlp_method,
+        )
+        await admin.emit_log(
+            f"Akshita Music Bot started (yt-dlp: {config.ytdlp_method})",
+            category="system",
         )
         await stop_event.wait()
     finally:

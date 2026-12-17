@@ -1,1 +1,1066 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TSS Music</title><style>body{font-family:system-ui;background:#0b1020;color:#eee;margin:0;padding:24px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}.card{background:#151c31;padding:18px;border-radius:14px}.muted{color:#9aa5bd}pre{white-space:pre-wrap}</style></head><body><h1>🎧 TSS Music</h1><p class="muted">Single-VPS control dashboard</p><div id="cards" class="grid"></div><pre id="raw"></pre><script>async function load(){try{const r=await fetch('/api/status');if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();const cards=document.getElementById('cards');cards.replaceChildren(...Object.entries(d.system||{}).map(([k,v])=>{const card=document.createElement('div');card.className='card';const title=document.createElement('b');title.textContent=String(k);const val=document.createElement('div');val.textContent=String(v);card.append(title,val);return card;}));document.getElementById('raw').textContent=JSON.stringify(d,null,2);}catch(err){document.getElementById('raw').textContent='Failed to load status: '+err.message;}}load();setInterval(load,3000);</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Akshita Music Bot</title>
+  <style>
+    :root {
+      --bg: #080c18;
+      --surface: #11182c;
+      --surface-2: #18223d;
+      --border: #263357;
+      --text: #eef2ff;
+      --muted: #93a3c7;
+      --accent: #7c5cff;
+      --accent-hover: #9075ff;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --info: #38bdf8;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #161d3d 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    a { color: #a5b4fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+
+    /* Buttons & inputs */
+    button, .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover { background: #223055; border-color: #3a4d82; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.28); }
+    .btn-sm { padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+    input[type="text"], input[type="number"], input[type="password"], select, textarea {
+      background: #0b1122;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      outline: none;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { width: 100%; min-height: 86px; resize: vertical; }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .pill-ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+    .pill-warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+    .pill-danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    .pill-info { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .pill-accent { background: rgba(124, 92, 255, 0.2); color: #c4b5fd; border-color: rgba(124, 92, 255, 0.45); }
+
+    /* Login screen */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 30px 26px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    }
+    .login-card h1 { margin: 0 0 6px; font-size: 1.55rem; }
+    .login-card p { margin: 0 0 18px; font-size: 0.92rem; line-height: 1.5; }
+    .login-form { display: flex; flex-direction: column; gap: 10px; }
+    .login-divider {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: 16px 0 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    #tg-widget-wrap { display: flex; justify-content: center; min-height: 40px; }
+    .health-strip {
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+    }
+
+    /* App shell */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(8, 12, 24, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.15rem; }
+    .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .container { max-width: 1260px; margin: 0 auto; padding: 20px 24px 48px; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .tab-btn { background: transparent; border-color: transparent; color: var(--muted); }
+    .tab-btn:hover { background: var(--surface); color: var(--text); }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* Cards & grids */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .grid .card, .grid-2 .card { margin-bottom: 0; }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-head h2 { margin: 0; font-size: 1.02rem; }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-size: 1.55rem; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+    /* Toolbar & tables */
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .toolbar input[type="text"] { flex: 1 1 220px; }
+    .check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: var(--muted); cursor: pointer; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .empty { text-align: center; color: var(--muted); padding: 26px 12px; }
+
+    /* Player rows & log lines */
+    .player-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .player-item:last-child { margin-bottom: 0; }
+    .log-file-box {
+      background: #060912;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      max-height: 460px;
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .log-group-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .invite-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 280px; }
+    .invite-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 195px; display: inline-block; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 50;
+      max-width: 380px;
+      padding: 11px 16px;
+      border-radius: 10px;
+      background: #1b2645;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 0.88rem;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    #toast.error { border-color: var(--danger); background: #2c1419; color: #fecaca; }
+    #toast.ok { border-color: var(--ok); background: #10271b; color: #bbf7d0; }
+  </style>
+</head>
+<body>
+  <!-- Login View -->
+  <section id="login-view" class="login-wrap">
+    <div class="login-card">
+      <h1>🎧 Akshita Music Bot</h1>
+      <p class="muted">
+        Owner &amp; Sudo Control Panel. Send <span class="mono">/panel</span> to the bot in Telegram to receive a private one-time login link, or paste the token below.
+      </p>
+      <form id="token-form" class="login-form">
+        <input id="token-input" type="password" placeholder="Paste one-time /panel login token" autocomplete="off" required>
+        <button type="submit" class="btn-primary">Sign In with Token</button>
+      </form>
+      <div id="tg-login-section" class="hidden">
+        <div class="login-divider">or sign in with Telegram</div>
+        <div id="tg-widget-wrap"></div>
+      </div>
+      <div class="health-strip">
+        <span id="login-health-pill" class="pill pill-info">Checking status…</span>
+        <span id="login-health-meta" class="muted"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Authenticated Admin View -->
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <h1>🎧 Akshita Music Bot</h1>
+        <span id="role-badge" class="pill pill-accent"></span>
+      </div>
+      <div class="topbar-actions">
+        <label class="check-label">
+          <input id="auto-refresh" type="checkbox" checked> Auto-refresh (5s)
+        </label>
+        <button id="refresh-btn" type="button">↻ Refresh</button>
+        <button id="logout-btn" type="button" class="btn-danger">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
+        <button class="tab-btn" data-tab="groups" type="button">Connected Groups</button>
+        <button class="tab-btn" data-tab="logs" type="button">Log Group &amp; Logs</button>
+        <button class="tab-btn" data-tab="sudo" type="button">Sudo Users</button>
+      </nav>
+
+      <!-- Overview Tab -->
+      <section id="tab-overview">
+        <div id="kpi-grid" class="grid"></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Active Voice Chat Players</h2>
+              <span id="players-count" class="muted"></span>
+            </div>
+            <div id="players-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Assistants</h2>
+              <span id="assistants-count" class="muted"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Status</th><th>Active VCs</th><th>Errors</th><th>Score</th></tr>
+                </thead>
+                <tbody id="assistants-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Broadcast to Connected Groups</h2>
+            <span class="muted">Sends via the bot to all tracked connected groups</span>
+          </div>
+          <form id="broadcast-form">
+            <textarea id="broadcast-text" placeholder="Write an announcement for all connected groups…"></textarea>
+            <div class="toolbar" style="margin-top:10px;margin-bottom:0">
+              <button type="submit" class="btn-primary">📣 Send Broadcast</button>
+              <span id="broadcast-result" class="muted"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Connected Groups Tab -->
+      <section id="tab-groups" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>Connected Groups &amp; Invite Links</h2>
+            <span id="groups-summary" class="muted"></span>
+          </div>
+          <div class="toolbar">
+            <input id="group-search" type="text" placeholder="Search by title, @username, or chat ID…">
+            <label class="check-label">
+              <input id="group-connected-only" type="checkbox"> Connected only
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Group</th>
+                  <th>Status</th>
+                  <th>Members</th>
+                  <th>Invite Link</th>
+                  <th>Playback</th>
+                  <th>Last Seen</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="groups-body"></tbody>
+            </table>
+          </div>
+          <p class="muted" style="font-size:0.8rem;margin:12px 0 0">
+            Tip: Click <b>Refresh</b> on a private group to fetch or create its invite link (requires the bot to have the <i>Invite Users via Link</i> admin permission in that group).
+          </p>
+        </div>
+      </section>
+
+      <!-- Log Group & Logs Tab -->
+      <section id="tab-logs" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>Connected Log Group</h2>
+            <div class="actions">
+              <button id="log-group-refresh" type="button" class="btn-sm">↻ Refresh Info</button>
+              <button id="log-group-test" type="button" class="btn-sm">✉ Send Test Log</button>
+            </div>
+          </div>
+          <div id="log-group-meta" class="log-group-meta"></div>
+          <form id="log-group-form" class="toolbar" style="margin-bottom:0">
+            <input id="log-group-input" type="text" placeholder="Log group numeric chat ID (e.g. -1001234567890, or 0 to disable)">
+            <button type="submit" class="btn-primary">Save Log Group</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Activity &amp; Group Logs</h2>
+            <div class="actions">
+              <button id="logs-clear-btn" type="button" class="btn-sm btn-danger">🗑 Clear Event Logs</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <select id="log-source">
+              <option value="events">Event &amp; Group Logs (DB)</option>
+              <option value="file">Server Log File (akshita_music.log)</option>
+            </select>
+            <select id="log-group-filter">
+              <option value="">All groups</option>
+            </select>
+            <select id="log-category-filter">
+              <option value="all">All categories</option>
+              <option value="group">Group join/leave</option>
+              <option value="playback">Playback</option>
+              <option value="sudo">Sudo changes</option>
+              <option value="broadcast">Broadcast</option>
+              <option value="system">System</option>
+            </select>
+            <select id="log-limit">
+              <option value="50">Last 50</option>
+              <option value="150" selected>Last 150</option>
+              <option value="300">Last 300</option>
+            </select>
+          </div>
+          <div id="event-logs-wrap" class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Level</th><th>Category</th><th>Group</th><th>Actor</th><th>Message</th></tr>
+              </thead>
+              <tbody id="logs-body"></tbody>
+            </table>
+          </div>
+          <pre id="file-logs-box" class="log-file-box hidden"></pre>
+        </div>
+      </section>
+
+      <!-- Sudo Users Tab -->
+      <section id="tab-sudo" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>Add Sudo User</h2>
+            <span class="muted">Same as running <span class="mono">/addsudo &lt;telegram_numeric_id&gt;</span> in Telegram</span>
+          </div>
+          <form id="sudo-form" class="toolbar" style="margin-bottom:0">
+            <input id="sudo-id-input" type="text" placeholder="Telegram numeric user ID (e.g. 123456789)" required>
+            <input id="sudo-name-input" type="text" placeholder="Optional display name">
+            <button type="submit" class="btn-primary">➕ Add Sudo</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Owner &amp; Sudo Access List</h2>
+            <span id="sudo-count" class="muted"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Role</th><th>Telegram ID</th><th>Name</th><th>Source</th><th>Added By</th><th>Added At</th><th>Action</th></tr>
+              </thead>
+              <tbody id="sudo-body"></tbody>
+            </table>
+          </div>
+          <p class="muted" style="font-size:0.8rem;margin:12px 0 0">
+            Sudo users have owner-level management access (connected groups, invite links, log group, logs, playback controls, broadcast, and sudo management). The primary Owner cannot be removed.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+  <script>
+    const state = {
+      activeTab: 'overview',
+      user: null,
+      groups: [],
+      selectedLogGroup: '',
+      timer: null,
+      toastTimer: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function el(tag, props = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) {
+        if (v === null || v === undefined) continue;
+        if (k === 'className') node.className = v;
+        else if (k === 'text') node.textContent = String(v);
+        else if (k === 'onClick') node.addEventListener('click', v);
+        else if (k === 'href' || k === 'target' || k === 'rel' || k === 'title' || k === 'type' || k === 'value' || k === 'style') {
+          node.setAttribute(k, String(v));
+        } else if (k === 'colSpan') node.colSpan = v;
+        else if (k === 'disabled') node.disabled = Boolean(v);
+      }
+      for (const child of children) {
+        if (child === null || child === undefined) continue;
+        node.append(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
+      }
+      return node;
+    }
+
+    function safeUrl(url) {
+      if (typeof url !== 'string') return '';
+      const trimmed = url.trim();
+      if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
+      return '';
+    }
+
+    function fmtTime(ts) {
+      if (!ts || Number(ts) <= 0) return '—';
+      try { return new Date(Number(ts) * 1000).toLocaleString(); }
+      catch { return '—'; }
+    }
+
+    function fmtUptime(sec) {
+      const s = Math.max(0, Number(sec || 0));
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (d > 0) return d + 'd ' + h + 'h ' + m + 'm';
+      if (h > 0) return h + 'h ' + m + 'm';
+      return m + 'm';
+    }
+
+    function toast(msg, kind = '') {
+      const box = $('toast');
+      box.textContent = String(msg);
+      box.className = kind;
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => box.classList.add('hidden'), 3800);
+    }
+
+    async function copyText(text, label = 'Copied') {
+      try {
+        await navigator.clipboard.writeText(String(text));
+        toast(label + ' to clipboard', 'ok');
+      } catch {
+        toast('Copy failed — select and copy manually', 'error');
+      }
+    }
+
+    async function api(url, opts = {}) {
+      const init = {
+        method: opts.method || 'GET',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch' },
+      };
+      if (opts.body !== undefined) {
+        init.headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(opts.body);
+      }
+      const res = await fetch(url, init);
+      let data = {};
+      try { data = await res.json(); } catch {}
+      if (res.status === 401 && state.user) {
+        showLogin();
+        throw new Error('Session expired — please sign in again.');
+      }
+      if (!res.ok) {
+        throw new Error(data.error || ('Request failed (HTTP ' + res.status + ')'));
+      }
+      return data;
+    }
+
+    function showLogin(botUsername = '') {
+      state.user = null;
+      clearInterval(state.timer);
+      $('app-view').classList.add('hidden');
+      $('login-view').classList.remove('hidden');
+      loadPublicHealth();
+      mountTelegramWidget(botUsername);
+    }
+
+    function showApp(user) {
+      state.user = user;
+      $('login-view').classList.add('hidden');
+      $('app-view').classList.remove('hidden');
+      const roleLabel = String(user.role || 'sudo').toUpperCase();
+      $('role-badge').textContent = roleLabel + ' · ' + user.user_id;
+      loadActiveTab();
+      syncGroupFilterOptions();
+      startAutoRefresh();
+    }
+
+    function mountTelegramWidget(botUsername) {
+      const section = $('tg-login-section');
+      const wrap = $('tg-widget-wrap');
+      const host = location.hostname;
+      const isPublicHttps = location.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1';
+      if (!botUsername || !isPublicHttps) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+      wrap.replaceChildren();
+      window.onTelegramAuth = async (user) => {
+        try {
+          const data = await api('/auth/telegram', { method: 'POST', body: user });
+          toast('Signed in via Telegram', 'ok');
+          showApp({ user_id: data.user_id, role: data.role });
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = 'https://telegram.org/js/telegram-widget.js?22';
+      script.setAttribute('data-telegram-login', botUsername);
+      script.setAttribute('data-size', 'large');
+      script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+      script.setAttribute('data-request-access', 'write');
+      wrap.append(script);
+    }
+
+    async function loadPublicHealth() {
+      try {
+        const r = await fetch('/health');
+        const d = await r.json();
+        const pill = $('login-health-pill');
+        pill.className = 'pill pill-ok';
+        pill.textContent = '● Bot Online';
+        $('login-health-meta').textContent =
+          (d.assistants || 0) + ' assistant(s) · ' + (d.active_players || 0) + ' active VC(s)';
+      } catch {
+        const pill = $('login-health-pill');
+        pill.className = 'pill pill-danger';
+        pill.textContent = '● Offline';
+      }
+    }
+
+    function startAutoRefresh() {
+      clearInterval(state.timer);
+      state.timer = setInterval(() => {
+        if ($('auto-refresh').checked && state.user) {
+          loadActiveTab(true);
+        }
+      }, 5000);
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      ['overview', 'groups', 'logs', 'sudo'].forEach((name) => {
+        $('tab-' + name).classList.toggle('hidden', name !== tab);
+      });
+      loadActiveTab();
+    }
+
+    async function loadActiveTab(silent = false) {
+      try {
+        if (state.activeTab === 'overview') await loadOverview();
+        else if (state.activeTab === 'groups') await loadGroups();
+        else if (state.activeTab === 'logs') await loadLogsTab();
+        else if (state.activeTab === 'sudo') await loadSudo();
+      } catch (err) {
+        if (!silent) toast(err.message, 'error');
+      }
+    }
+
+    // ── Overview ──────────────────────────────────────────────────────
+    async function loadOverview() {
+      const d = await api('/api/admin/overview');
+      const sys = d.system || {};
+      const counts = d.counts || {};
+      const stats = d.statistics || {};
+      const onlineAssistants = (d.assistants || []).filter((a) => a.online).length;
+      const kpis = [
+        ['Connected Groups', counts.connected_groups ?? 0, (counts.total_groups ?? 0) + ' total tracked'],
+        ['Active Players', counts.active_players ?? 0, 'yt-dlp: ' + (d.ytdlp_method || 'auto')],
+        ['Assistants Online', onlineAssistants + ' / ' + (d.assistants || []).length, 'Voice chat workers'],
+        ['Sudo Users', counts.sudo_users ?? 0, '+ 1 primary owner'],
+        ['CPU Usage', (sys.cpu ?? 0) + '%', 'Uptime: ' + fmtUptime(sys.uptime)],
+        ['Memory', (sys.ram_percent ?? 0) + '%', (sys.ram_gb ?? 0) + ' GB used'],
+        ['Disk', (sys.disk_percent ?? 0) + '%', (sys.disk_free_gb ?? 0) + ' GB free'],
+        ['Total Requests', stats.requests ?? 0, d.log_group && d.log_group.configured ? 'Log group: active' : 'Log group: off'],
+      ];
+      $('kpi-grid').replaceChildren(...kpis.map(([label, val, sub]) =>
+        el('div', { className: 'card' },
+          el('div', { className: 'kpi-label', text: label }),
+          el('div', { className: 'kpi-val', text: val }),
+          el('div', { className: 'kpi-sub', text: sub })
+        )
+      ));
+
+      const players = d.players || [];
+      $('players-count').textContent = players.length + ' active / queued';
+      if (!players.length) {
+        $('players-list').replaceChildren(el('div', { className: 'empty', text: 'No active voice chat sessions right now.' }));
+      } else {
+        $('players-list').replaceChildren(...players.map((p) => {
+          const info = el('div', {},
+            el('div', {},
+              el('b', { text: p.title || ('Chat ' + p.target_id) }),
+              ' ',
+              el('span', { className: 'pill ' + (p.paused ? 'pill-warn' : 'pill-ok'), text: p.paused ? 'PAUSED' : (p.current ? 'PLAYING' : 'QUEUED') })
+            ),
+            el('div', { className: 'muted', text: (p.current ? '♪ ' + p.current : 'Idle') + ' · Queue: ' + p.queue + ' · Mode: ' + String(p.mode || 'audio').toUpperCase() })
+          );
+          const ctrls = el('div', { className: 'actions' },
+            el('button', { className: 'btn-sm', text: p.paused ? '▶ Resume' : '⏸ Pause', onClick: () => playerAction(p.target_id, p.paused ? 'resume' : 'pause') }),
+            el('button', { className: 'btn-sm', text: '⏭ Skip', onClick: () => playerAction(p.target_id, 'skip') }),
+            el('button', { className: 'btn-sm btn-danger', text: '⏹ Stop', onClick: () => playerAction(p.target_id, 'stop') })
+          );
+          return el('div', { className: 'player-item' }, info, ctrls);
+        }));
+      }
+
+      const assistants = d.assistants || [];
+      $('assistants-count').textContent = onlineAssistants + ' online';
+      if (!assistants.length) {
+        $('assistants-body').replaceChildren(el('tr', {}, el('td', { colSpan: 5, className: 'empty', text: 'No assistants configured.' })));
+      } else {
+        $('assistants-body').replaceChildren(...assistants.map((a) =>
+          el('tr', {},
+            el('td', { text: '#' + a.id }),
+            el('td', {}, el('span', { className: 'pill ' + (a.online ? 'pill-ok' : 'pill-danger'), text: a.online ? 'Online' : 'Offline' })),
+            el('td', { text: a.voice_chats }),
+            el('td', { text: a.errors }),
+            el('td', { text: a.score })
+          )
+        ));
+      }
+    }
+
+    async function playerAction(chatId, action) {
+      try {
+        await api('/api/admin/groups/' + encodeURIComponent(chatId) + '/player/' + encodeURIComponent(action), { method: 'POST' });
+        toast('Action "' + action + '" executed', 'ok');
+        loadActiveTab(true);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    // ── Groups ────────────────────────────────────────────────────────
+    async function loadGroups() {
+      const only = $('group-connected-only').checked ? '?connected=1' : '';
+      const d = await api('/api/admin/groups' + only);
+      state.groups = d.groups || [];
+      renderGroups();
+    }
+
+    function renderInviteCell(link) {
+      const url = safeUrl(link);
+      if (!url) return el('span', { className: 'muted', text: 'Not fetched' });
+      return el('div', { className: 'invite-cell' },
+        el('a', { className: 'invite-link mono', href: url, target: '_blank', rel: 'noopener noreferrer', title: url, text: url }),
+        el('button', { className: 'btn-sm', text: 'Copy', onClick: () => copyText(url, 'Invite link copied') })
+      );
+    }
+
+    function renderGroups() {
+      const q = $('group-search').value.trim().toLowerCase();
+      const filtered = state.groups.filter((g) => {
+        if (!q) return true;
+        return String(g.title || '').toLowerCase().includes(q)
+          || String(g.username || '').toLowerCase().includes(q)
+          || String(g.chat_id).includes(q);
+      });
+      const connectedCount = state.groups.filter((g) => g.connected).length;
+      $('groups-summary').textContent = connectedCount + ' connected · ' + state.groups.length + ' total';
+      if (!filtered.length) {
+        $('groups-body').replaceChildren(el('tr', {}, el('td', { colSpan: 7, className: 'empty', text: 'No matching groups found.' })));
+        return;
+      }
+      $('groups-body').replaceChildren(...filtered.map((g) => {
+        const titleCell = el('td', {},
+          el('div', {}, el('b', { text: g.title || ('Chat ' + g.chat_id) })),
+          el('div', { className: 'muted mono' },
+            String(g.chat_id),
+            ' · ',
+            String(g.chat_type || 'group'),
+            g.username ? ' · @' + g.username : ''
+          )
+        );
+        const statusCell = el('td', {},
+          el('span', { className: 'pill ' + (g.connected ? 'pill-ok' : 'pill-warn'), text: g.connected ? 'Connected' : 'Left' })
+        );
+        const playCell = el('td', {},
+          g.active_track
+            ? el('span', { className: 'pill ' + (g.paused ? 'pill-warn' : 'pill-accent'), text: (g.paused ? '⏸ ' : '♪ ') + String(g.active_track).slice(0, 28) })
+            : el('span', { className: 'muted', text: g.queue_len ? g.queue_len + ' queued' : 'Idle' })
+        );
+        const actions = el('div', { className: 'actions' },
+          el('button', {
+            className: 'btn-sm',
+            text: '↻ Refresh',
+            onClick: async () => {
+              try {
+                const res = await api('/api/admin/groups/' + encodeURIComponent(g.chat_id) + '/refresh', { method: 'POST' });
+                toast(res.group && res.group.invite_link ? 'Group & invite link refreshed' : 'Group refreshed (no invite link permission)', 'ok');
+                loadGroups();
+              } catch (err) { toast(err.message, 'error'); }
+            },
+          }),
+          el('button', {
+            className: 'btn-sm',
+            text: 'Logs',
+            onClick: () => {
+              $('log-source').value = 'events';
+              state.selectedLogGroup = String(g.chat_id);
+              switchTab('logs');
+            },
+          }),
+          g.active_track ? el('button', { className: 'btn-sm', text: '⏹ Stop', onClick: () => playerAction(g.chat_id, 'stop') }) : null,
+          g.connected ? el('button', {
+            className: 'btn-sm btn-danger',
+            text: 'Leave',
+            onClick: async () => {
+              if (!confirm('Leave group "' + (g.title || g.chat_id) + '"?')) return;
+              try {
+                await api('/api/admin/groups/' + encodeURIComponent(g.chat_id) + '/leave', { method: 'POST' });
+                toast('Left group ' + (g.title || g.chat_id), 'ok');
+                loadGroups();
+              } catch (err) { toast(err.message, 'error'); }
+            },
+          }) : null
+        );
+        return el('tr', {},
+          titleCell,
+          statusCell,
+          el('td', { text: g.members_count || '—' }),
+          el('td', {}, renderInviteCell(g.invite_link)),
+          playCell,
+          el('td', { className: 'muted', text: fmtTime(g.last_seen) }),
+          el('td', {}, actions)
+        );
+      }));
+    }
+
+    // ── Log Group & Logs ──────────────────────────────────────────────
+    async function syncGroupFilterOptions() {
+      try {
+        const d = await api('/api/admin/groups');
+        const sel = $('log-group-filter');
+        const current = state.selectedLogGroup;
+        const opts = [el('option', { value: '', text: 'All groups' })];
+        for (const g of d.groups || []) {
+          opts.push(el('option', { value: String(g.chat_id), text: (g.title || 'Chat') + ' (' + g.chat_id + ')' }));
+        }
+        sel.replaceChildren(...opts);
+        sel.value = current;
+      } catch {}
+    }
+
+    async function loadLogGroup(refresh = false) {
+      const d = await api('/api/admin/log-group' + (refresh ? '?refresh=1' : ''));
+      const box = $('log-group-meta');
+      if (document.activeElement !== $('log-group-input')) {
+        $('log-group-input').value = d.configured ? String(d.chat_id) : '';
+      }
+      if (!d.configured) {
+        box.replaceChildren(el('div', { className: 'muted', text: 'No Telegram log group configured. Enter a numeric group ID below (or run /setlog inside your log group).' }));
+        return;
+      }
+      const g = d.group || {};
+      box.replaceChildren(
+        el('div', {}, el('div', { className: 'kpi-label', text: 'Status' }), el('div', { style: 'margin-top:4px' }, el('span', { className: 'pill pill-ok', text: 'Configured' }))),
+        el('div', {}, el('div', { className: 'kpi-label', text: 'Title' }), el('div', { text: g.title || 'Not fetched yet' })),
+        el('div', {}, el('div', { className: 'kpi-label', text: 'Chat ID' }), el('div', { className: 'mono', text: String(d.chat_id) })),
+        el('div', {}, el('div', { className: 'kpi-label', text: 'Invite Link' }), renderInviteCell(g.invite_link))
+      );
+    }
+
+    async function loadLogsTab() {
+      await syncGroupFilterOptions();
+      await Promise.all([loadLogGroup(false), loadLogs()]);
+    }
+
+    async function loadLogs() {
+      const source = $('log-source').value;
+      const limit = $('log-limit').value;
+      const isFile = source === 'file';
+      $('event-logs-wrap').classList.toggle('hidden', isFile);
+      $('file-logs-box').classList.toggle('hidden', !isFile);
+      $('log-group-filter').classList.toggle('hidden', isFile);
+      $('log-category-filter').classList.toggle('hidden', isFile);
+
+      if (isFile) {
+        const d = await api('/api/admin/logs?source=file&limit=' + encodeURIComponent(limit));
+        $('file-logs-box').textContent = (d.lines && d.lines.length) ? d.lines.join('\n') : '(Log file is empty or not created yet.)';
+        return;
+      }
+      const params = new URLSearchParams({ source: 'events', limit });
+      const cid = $('log-group-filter').value;
+      const cat = $('log-category-filter').value;
+      if (cid) params.set('chat_id', cid);
+      if (cat && cat !== 'all') params.set('category', cat);
+      const d = await api('/api/admin/logs?' + params.toString());
+      const logs = d.logs || [];
+      if (!logs.length) {
+        $('logs-body').replaceChildren(el('tr', {}, el('td', { colSpan: 6, className: 'empty', text: 'No logs recorded for this filter.' })));
+        return;
+      }
+      $('logs-body').replaceChildren(...logs.map((row) => {
+        const lvl = String(row.level || 'INFO').toUpperCase();
+        const cls = lvl === 'ERROR' ? 'pill-danger' : (lvl === 'WARNING' ? 'pill-warn' : 'pill-info');
+        const grp = row.chat_id !== null && row.chat_id !== undefined
+          ? (row.chat_title ? row.chat_title + ' (' + row.chat_id + ')' : String(row.chat_id))
+          : '—';
+        const actor = row.actor_id !== null && row.actor_id !== undefined
+          ? (row.actor_name ? row.actor_name + ' (' + row.actor_id + ')' : String(row.actor_id))
+          : '—';
+        return el('tr', {},
+          el('td', { className: 'muted', text: fmtTime(row.created_at) }),
+          el('td', {}, el('span', { className: 'pill ' + cls, text: lvl })),
+          el('td', { text: row.category || 'system' }),
+          el('td', { text: grp }),
+          el('td', { text: actor }),
+          el('td', { text: row.message })
+        );
+      }));
+    }
+
+    // ── Sudo Users ────────────────────────────────────────────────────
+    async function loadSudo() {
+      const d = await api('/api/admin/sudo');
+      const admins = d.admins || [];
+      $('sudo-count').textContent = admins.length + ' total';
+      $('sudo-body').replaceChildren(...admins.map((a) => {
+        const isOwner = a.role === 'owner';
+        const actionBtn = a.removable
+          ? el('button', {
+              className: 'btn-sm btn-danger',
+              text: 'Remove',
+              onClick: async () => {
+                if (!confirm('Remove sudo user ' + a.telegram_id + '?')) return;
+                try {
+                  const res = await api('/api/admin/sudo/' + encodeURIComponent(a.telegram_id), { method: 'DELETE' });
+                  toast(res.message || 'Removed', 'ok');
+                  loadSudo();
+                } catch (err) { toast(err.message, 'error'); }
+              },
+            })
+          : el('span', { className: 'muted', text: isOwner ? 'Protected' : 'Managed in env' });
+        return el('tr', {},
+          el('td', {}, el('span', { className: 'pill ' + (isOwner ? 'pill-accent' : 'pill-ok'), text: isOwner ? '👑 OWNER' : '🔑 SUDO' })),
+          el('td', { className: 'mono', text: String(a.telegram_id) }),
+          el('td', { text: a.name || '—' }),
+          el('td', { className: 'muted', text: a.source }),
+          el('td', { className: 'mono muted', text: a.added_by ? String(a.added_by) : '—' }),
+          el('td', { className: 'muted', text: fmtTime(a.added_at) }),
+          el('td', {}, actionBtn)
+        );
+      }));
+    }
+
+    // ── Event Listeners ───────────────────────────────────────────────
+    $('token-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = $('token-input').value.trim();
+      if (!token) return;
+      try {
+        const d = await api('/auth/token', { method: 'POST', body: { token } });
+        $('token-input').value = '';
+        toast('Signed in successfully', 'ok');
+        showApp({ user_id: d.user_id, role: d.role });
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('logout-btn').addEventListener('click', async () => {
+      try { await api('/auth/logout', { method: 'POST' }); } catch {}
+      toast('Signed out');
+      init();
+    });
+
+    $('refresh-btn').addEventListener('click', () => loadActiveTab());
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('group-search').addEventListener('input', renderGroups);
+    $('group-connected-only').addEventListener('change', loadGroups);
+
+    $('log-group-refresh').addEventListener('click', async () => {
+      try { await loadLogGroup(true); toast('Log group info refreshed', 'ok'); }
+      catch (err) { toast(err.message, 'error'); }
+    });
+
+    $('log-group-test').addEventListener('click', async () => {
+      try { await api('/api/admin/log-group/test', { method: 'POST' }); toast('Test log sent!', 'ok'); }
+      catch (err) { toast(err.message, 'error'); }
+    });
+
+    $('log-group-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = $('log-group-input').value.trim();
+      const val = raw === '' ? '0' : raw;
+      try {
+        await api('/api/admin/log-group', { method: 'POST', body: { chat_id: val } });
+        toast(val === '0' ? 'Log group disabled' : 'Log group saved', 'ok');
+        loadLogGroup(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    $('log-group-filter').addEventListener('change', () => {
+      state.selectedLogGroup = $('log-group-filter').value;
+      loadLogs();
+    });
+    ['log-source', 'log-category-filter', 'log-limit'].forEach((id) => {
+      $(id).addEventListener('change', loadLogs);
+    });
+
+    $('logs-clear-btn').addEventListener('click', async () => {
+      if (!confirm('Clear all stored activity/group logs?')) return;
+      try {
+        await api('/api/admin/logs/clear', { method: 'POST' });
+        toast('Event logs cleared', 'ok');
+        loadLogs();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    $('sudo-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawId = $('sudo-id-input').value.trim();
+      const name = $('sudo-name-input').value.trim();
+      if (!/^\d+$/.test(rawId)) {
+        toast('Enter a valid positive numeric Telegram user ID', 'error');
+        return;
+      }
+      try {
+        const res = await api('/api/admin/sudo', { method: 'POST', body: { telegram_id: rawId, name } });
+        $('sudo-id-input').value = '';
+        $('sudo-name-input').value = '';
+        toast(res.already_sudo ? 'User was already sudo (updated)' : 'Added sudo user ' + rawId, 'ok');
+        loadSudo();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    $('broadcast-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('broadcast-text').value.trim();
+      if (!text) return;
+      if (!confirm('Send this broadcast to all connected groups?')) return;
+      try {
+        const res = await api('/api/admin/broadcast', { method: 'POST', body: { text } });
+        $('broadcast-text').value = '';
+        $('broadcast-result').textContent = 'Sent: ' + res.successful + ' / ' + res.total + ' (failed: ' + res.failed + ')';
+        toast('Broadcast completed', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    async function init() {
+      try {
+        const me = await api('/auth/me');
+        if (me.authenticated) showApp(me);
+        else showLogin(me.bot_username || '');
+      } catch {
+        showLogin('');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

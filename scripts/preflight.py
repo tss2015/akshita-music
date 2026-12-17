@@ -23,6 +23,7 @@ MODS = [
     "music.queue",
     "music.resolver",
     "music.player",
+    "services.admin",
     "services.broadcast",
     "services.cleanup",
     "services.monitoring",
