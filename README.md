@@ -2,6 +2,8 @@
 
 # 🎧 Akshita Music Bot
 
+Akshita Music — Built with ❤️ by **The Secret Squad**
+
 **Telegram Audio & Video Voice Chat Music Platform with Multi-Assistant Scaling, Configurable `yt-dlp` Extraction, Sudo Access Control, and a Web Admin Dashboard**
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
@@ -268,3 +270,11 @@ PyTgCalls media bindings are isolated in `music/player.py` and assistant lifecyc
 2. Keep `.env` restricted (`chmod 600 .env`) and never commit tokens, hashes, cookies, or session strings.
 3. Configure firewall rules (SSH + HTTPS), SSH keys, fail2ban, and periodic backups of `data/`.
 4. **Upgrading from the previous `TSS Music` name:** if you have an existing `data/tss_music.db`, rename it to `data/akshita_music.db` (or set `DATABASE_URL=sqlite:///data/tss_music.db` in `.env`). New columns/tables (`groups`, `event_logs`, and `admins` metadata) migrate automatically on startup.
+
+---
+
+<div align="center">
+
+🎧 Akshita Music — Built with ❤️ by **The Secret Squad**
+
+</div>
