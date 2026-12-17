@@ -48,6 +48,17 @@ python bot.py
 - `/nowplaying` — current item
 - `/stop` — stop and clear
 
+## yt-dlp method
+
+Set `YTDLP_METHOD` in `.env` (default `auto`):
+
+- `auto` — reuses cached files or fresh stream URLs, tries Python `yt-dlp` streaming first, falls back to the `yt-dlp` CLI, and then downloads non-live tracks to `cache/`
+- `stream` — extracts direct stream URLs (including separate video+audio streams) via the `yt-dlp` Python library
+- `download` — downloads non-live tracks into `cache/audio/` or `cache/video/` and reuses cached files (live streams automatically use `stream`)
+- `cli` — runs the `yt-dlp` CLI (or `python -m yt_dlp`) in a subprocess
+
+Optional settings: `YTDLP_COOKIES_FILE`, `YTDLP_PROXY`, `YTDLP_AUDIO_FORMAT`, `YTDLP_VIDEO_FORMAT`, `YTDLP_TIMEOUT`, `YTDLP_JS_RUNTIME`, and `YTDLP_PLAYER_CLIENTS`.
+
 ## Dashboard
 
 `http://SERVER:8080/` and `GET /health` are provided. For production, put HTTPS/reverse proxy and a proper Telegram Login configuration in front of the dashboard. Never expose `.env`.

@@ -1,33 +1,107 @@
 from __future__ import annotations
-import asyncio, logging
+
+import asyncio
+import logging
+import signal
+
+from aiohttp import web
 from pyrogram import Client
+
 from config import Config
-from logging_setup import setup_logging
-from database.database import Database
-from database.repository import Repository
 from core.assistant_manager import AssistantManager
 from core.player_supervisor import PlayerSupervisor
-from services.statistics import Statistics
+from database.database import Database
+from database.repository import Repository
+from logging_setup import setup_logging
 from services.monitoring import Monitor
-from web.app import create_web_app
-from telegram.commands import register_handlers
+from services.statistics import Statistics
 from telegram.callbacks import register_callbacks
-from aiohttp import web
+from telegram.commands import register_handlers
+from web.app import create_web_app
 
-async def main():
-    config=Config.from_env(); config.ensure_dirs(); setup_logging(config.log_level); log=logging.getLogger("tss")
-    errors=config.validate()
-    if errors: raise RuntimeError("Configuration errors: "+"; ".join(errors))
-    db=Database(config.database_url); await db.connect(); repo=Repository(db)
-    assistants=AssistantManager(config); await assistants.start()
-    if not assistants.choose(): raise RuntimeError("Assistant 1 must be online for startup")
-    supervisor=PlayerSupervisor(config,assistants,repo); stats=Statistics(db); monitor=Monitor()
-    bot=Client("tss_bot",api_id=config.api_id,api_hash=config.api_hash,bot_token=config.bot_token,in_memory=True)
-    register_handlers(bot,supervisor,stats,config.owner_id); await register_callbacks(bot,supervisor)
-    app=create_web_app(config,supervisor,assistants,monitor,stats); runner=web.AppRunner(app); await runner.setup(); site=web.TCPSite(runner,config.web_host,config.web_port); await site.start()
-    await bot.start(); log.info("TSS Music started on %s:%s",config.web_host,config.web_port)
-    try: await asyncio.Event().wait()
+
+async def main() -> None:
+    config = Config.from_env()
+    config.ensure_dirs()
+    setup_logging(config.log_level)
+    log = logging.getLogger("tss")
+
+    errors = config.validate()
+    if errors:
+        raise RuntimeError("Configuration errors: " + "; ".join(errors))
+
+    db = Database(config.database_url)
+    assistants: AssistantManager | None = None
+    runner: web.AppRunner | None = None
+    bot: Client | None = None
+    bot_started = False
+
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except (NotImplementedError, RuntimeError):
+            pass
+
+    try:
+        await db.connect()
+        repo = Repository(db)
+        assistants = AssistantManager(config)
+        await assistants.start()
+        if not assistants.choose():
+            raise RuntimeError("At least one assistant must be online for startup")
+
+        supervisor = PlayerSupervisor(config, assistants, repo)
+        stats = Statistics(db)
+        monitor = Monitor()
+
+        bot = Client(
+            "tss_bot",
+            api_id=config.api_id,
+            api_hash=config.api_hash,
+            bot_token=config.bot_token,
+            in_memory=True,
+        )
+        register_handlers(bot, supervisor, stats, config.owner_id)
+        await register_callbacks(bot, supervisor)
+
+        app = create_web_app(config, supervisor, assistants, monitor, stats)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, config.web_host, config.web_port)
+        await site.start()
+
+        await bot.start()
+        bot_started = True
+        log.info(
+            "TSS Music started on %s:%s (yt-dlp method: %s)",
+            config.web_host,
+            config.web_port,
+            config.ytdlp_method,
+        )
+        await stop_event.wait()
     finally:
-        await bot.stop(); await runner.cleanup(); await assistants.stop(); await db.close()
+        if bot is not None and bot_started:
+            try:
+                await bot.stop()
+            except Exception:
+                log.exception("Bot stop failed")
+        if runner is not None:
+            try:
+                await runner.cleanup()
+            except Exception:
+                log.exception("Web server cleanup failed")
+        if assistants is not None:
+            try:
+                await assistants.stop()
+            except Exception:
+                log.exception("Assistant manager stop failed")
+        try:
+            await db.close()
+        except Exception:
+            log.exception("Database close failed")
 
-if __name__=="__main__": asyncio.run(main())
+
+if __name__ == "__main__":
+    asyncio.run(main())

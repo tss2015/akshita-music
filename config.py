@@ -1,19 +1,39 @@
 from __future__ import annotations
+
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 load_dotenv()
 
+YTDLP_METHODS = ("auto", "stream", "download", "cli")
+
+
+def _str(name: str, default: str = "") -> str:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    stripped = raw.strip()
+    return stripped if stripped else default
+
 
 def _int(name: str, default: int = 0) -> int:
-    try: return int(os.getenv(name, default))
-    except ValueError: return default
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError:
+        return default
 
 
 def _bool(name: str, default: bool = False) -> bool:
-    return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass(slots=True)
@@ -39,34 +59,84 @@ class Config:
     auto_dj_default: bool = False
     spotify_client_id: str = ""
     spotify_client_secret: str = ""
+    ytdlp_method: str = "auto"
+    ytdlp_cookies_file: str = ""
+    ytdlp_proxy: str = ""
+    ytdlp_audio_format: str = ""
+    ytdlp_video_format: str = ""
+    ytdlp_timeout: int = 30
+    ytdlp_js_runtime: str = ""
+    ytdlp_player_clients: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
-        sessions = [os.getenv(f"ASSISTANT_{i}_SESSION", "").strip() for i in range(1, 7)]
+        sessions = [_str(f"ASSISTANT_{i}_SESSION") for i in range(1, 7)]
         return cls(
-            api_id=_int("API_ID"), api_hash=os.getenv("API_HASH", "").strip(),
-            bot_token=os.getenv("BOT_TOKEN", "").strip(), owner_id=_int("OWNER_ID"),
-            assistant_sessions=sessions, web_host=os.getenv("WEB_HOST", "0.0.0.0"),
-            web_port=_int("WEB_PORT", 8080), web_base_url=os.getenv("WEB_BASE_URL", "http://127.0.0.1:8080"),
-            database_url=os.getenv("DATABASE_URL", "sqlite:///data/tss_music.db"),
-            cache_dir=Path(os.getenv("CACHE_DIR", "cache")), cache_max_gb=_int("CACHE_MAX_GB", 500),
-            min_free_disk_gb=_int("MIN_FREE_DISK_GB", 100), persist_queue=_bool("PERSIST_QUEUE", True),
-            log_level=os.getenv("LOG_LEVEL", "INFO"), requests_per_user_minute=_int("REQUESTS_PER_USER_MINUTE", 5),
-            max_group_queue=_int("MAX_GROUP_QUEUE", 100), max_resolutions=_int("MAX_RESOLUTIONS", 4),
-            max_video_sessions=_int("MAX_VIDEO_SESSIONS", 3), auto_dj_default=_bool("AUTO_DJ_DEFAULT", False),
-            spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", ""), spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET", ""),
+            api_id=_int("API_ID"),
+            api_hash=_str("API_HASH"),
+            bot_token=_str("BOT_TOKEN"),
+            owner_id=_int("OWNER_ID"),
+            assistant_sessions=sessions,
+            web_host=_str("WEB_HOST", "0.0.0.0"),
+            web_port=_int("WEB_PORT", 8080),
+            web_base_url=_str("WEB_BASE_URL", "http://127.0.0.1:8080"),
+            database_url=_str("DATABASE_URL", "sqlite:///data/tss_music.db"),
+            cache_dir=Path(_str("CACHE_DIR", "cache")),
+            cache_max_gb=_int("CACHE_MAX_GB", 500),
+            min_free_disk_gb=_int("MIN_FREE_DISK_GB", 100),
+            persist_queue=_bool("PERSIST_QUEUE", True),
+            log_level=_str("LOG_LEVEL", "INFO"),
+            requests_per_user_minute=_int("REQUESTS_PER_USER_MINUTE", 5),
+            max_group_queue=_int("MAX_GROUP_QUEUE", 100),
+            max_resolutions=_int("MAX_RESOLUTIONS", 4),
+            max_video_sessions=_int("MAX_VIDEO_SESSIONS", 3),
+            auto_dj_default=_bool("AUTO_DJ_DEFAULT", False),
+            spotify_client_id=_str("SPOTIFY_CLIENT_ID"),
+            spotify_client_secret=_str("SPOTIFY_CLIENT_SECRET"),
+            ytdlp_method=_str("YTDLP_METHOD", "auto").lower(),
+            ytdlp_cookies_file=_str("YTDLP_COOKIES_FILE"),
+            ytdlp_proxy=_str("YTDLP_PROXY"),
+            ytdlp_audio_format=_str("YTDLP_AUDIO_FORMAT"),
+            ytdlp_video_format=_str("YTDLP_VIDEO_FORMAT"),
+            ytdlp_timeout=_int("YTDLP_TIMEOUT", 30),
+            ytdlp_js_runtime=_str("YTDLP_JS_RUNTIME"),
+            ytdlp_player_clients=_str("YTDLP_PLAYER_CLIENTS"),
         )
 
     def validate(self) -> list[str]:
-        errors=[]
-        if not self.api_id: errors.append("API_ID is missing")
-        if not self.api_hash: errors.append("API_HASH is missing")
-        if not self.bot_token: errors.append("BOT_TOKEN is missing")
-        if not self.owner_id: errors.append("OWNER_ID is missing")
-        if not self.assistant_sessions or not self.assistant_sessions[0]: errors.append("ASSISTANT_1_SESSION is missing")
+        errors: list[str] = []
+        if not self.api_id:
+            errors.append("API_ID is missing")
+        if not self.api_hash:
+            errors.append("API_HASH is missing")
+        if not self.bot_token:
+            errors.append("BOT_TOKEN is missing")
+        if not self.owner_id:
+            errors.append("OWNER_ID is missing")
+        if not self.assistant_sessions or not self.assistant_sessions[0]:
+            errors.append("ASSISTANT_1_SESSION is missing")
+        if not (1 <= self.web_port <= 65535):
+            errors.append("WEB_PORT must be between 1 and 65535")
+        if self.ytdlp_method.strip().lower() not in YTDLP_METHODS:
+            errors.append(
+                f"YTDLP_METHOD must be one of: {', '.join(YTDLP_METHODS)}"
+            )
+        if self.ytdlp_timeout <= 0:
+            errors.append("YTDLP_TIMEOUT must be greater than 0")
         return errors
 
     def ensure_dirs(self) -> None:
-        for p in [Path("data"), Path("logs"), Path("backups"), Path("sessions"), Path("temp"), self.cache_dir,
-                  self.cache_dir/"audio", self.cache_dir/"video", self.cache_dir/"thumbnails", self.cache_dir/"metadata"]:
+        cache_dir = Path(self.cache_dir) if self.cache_dir else Path("cache")
+        for p in [
+            Path("data"),
+            Path("logs"),
+            Path("backups"),
+            Path("sessions"),
+            Path("temp"),
+            cache_dir,
+            cache_dir / "audio",
+            cache_dir / "video",
+            cache_dir / "thumbnails",
+            cache_dir / "metadata",
+        ]:
             p.mkdir(parents=True, exist_ok=True)
