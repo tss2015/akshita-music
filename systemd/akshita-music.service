@@ -1,0 +1,17 @@
+[Unit]
+Description=Akshita Music Bot - Telegram Music and Video VC Platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=akshita
+WorkingDirectory=/opt/akshita-music
+EnvironmentFile=/opt/akshita-music/.env
+ExecStart=/opt/akshita-music/.venv/bin/python /opt/akshita-music/bot.py
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

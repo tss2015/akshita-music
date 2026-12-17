@@ -13,6 +13,6 @@ def setup_logging(level: str = "INFO") -> None:
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
         handlers=[
             logging.StreamHandler(),
-            logging.FileHandler("logs/tss_music.log", encoding="utf-8"),
+            logging.FileHandler("logs/akshita_music.log", encoding="utf-8"),
         ],
     )
