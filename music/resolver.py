@@ -3,16 +3,20 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.util
+import io
 import json
 import logging
 import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 import weakref
+from contextlib import contextmanager
+from http.cookiejar import MozillaCookieJar
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from urllib.parse import parse_qs, urlparse
 
 try:
@@ -165,6 +169,123 @@ def _reject_live_filter(info: dict[str, Any], *, incomplete: bool = False) -> st
     return None
 
 
+_NETSCAPE_HEADERS = ("# netscape http cookie file", "# http cookie file")
+_YT_AUTH_SID_NAMES = ("SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID")
+
+
+class _YTDLPLogger:
+    def debug(self, msg: str) -> None:
+        if msg and not msg.startswith("[download]"):
+            log.debug("yt-dlp: %s", msg)
+
+    def info(self, msg: str) -> None:
+        log.debug("yt-dlp: %s", msg)
+
+    def warning(self, msg: str) -> None:
+        if msg:
+            log.warning("yt-dlp: %s", msg)
+
+    def error(self, msg: str) -> None:
+        if msg:
+            log.error("yt-dlp: %s", msg)
+
+
+def normalize_netscape_cookies(raw: str) -> str:
+    """Clean BOM, CRLF, leading blank lines, and add a missing Netscape header when appropriate."""
+    text = (raw or "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines:
+        return ""
+    first = lines[0].strip()
+    if first.startswith(("{", "[")):
+        # Leave JSON untouched so validation reports a clear format error.
+        return "\n".join(lines) + "\n"
+    if not first.lower().startswith(_NETSCAPE_HEADERS):
+        has_tab_row = any(
+            ln.strip()
+            and (not ln.lstrip().startswith("#") or ln.lstrip().lower().startswith("#httponly_"))
+            and len(ln.split("\t")) == 7
+            for ln in lines
+        )
+        if has_tab_row:
+            lines.insert(0, "# Netscape HTTP Cookie File")
+    return "\n".join(lines) + "\n"
+
+
+def inspect_cookies_file(path: str | Path) -> dict[str, Any]:
+    """Validate a Netscape cookies file without exposing any cookie values."""
+    result: dict[str, Any] = {
+        "configured": bool(str(path or "").strip()),
+        "exists": False,
+        "valid": False,
+        "total": 0,
+        "youtube": 0,
+        "has_auth": False,
+        "error": "",
+    }
+    if not result["configured"]:
+        return result
+    p = Path(path)
+    if not p.is_file():
+        result["error"] = "file not found"
+        return result
+    result["exists"] = True
+    try:
+        cleaned = normalize_netscape_cookies(p.read_text(encoding="utf-8", errors="replace"))
+    except OSError as exc:
+        result["error"] = f"unreadable ({type(exc).__name__})"
+        return result
+    if not cleaned.strip():
+        result["error"] = "file is empty"
+        return result
+    first = cleaned.splitlines()[0].strip()
+    if first.startswith(("{", "[")):
+        result["error"] = "JSON format detected; export Netscape cookies.txt instead"
+        return result
+
+    tmp_path = None
+    try:
+        jar_cls = None
+        if yt_dlp is not None:
+            try:
+                from yt_dlp.cookies import YoutubeDLCookieJar
+
+                jar_cls = YoutubeDLCookieJar
+            except Exception:
+                jar_cls = None
+        jar = (jar_cls or MozillaCookieJar)()
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".txt", encoding="utf-8", newline="\n", delete=False
+        ) as tf:
+            tmp_path = tf.name
+            tf.write(cleaned)
+        jar.load(tmp_path, ignore_discard=True, ignore_expires=True)
+        cookies = list(jar)
+        yt_names = {
+            c.name
+            for c in cookies
+            if (c.domain or "").lower().lstrip(".") in {"youtube.com", "www.youtube.com", "music.youtube.com"}
+        }
+        has_login = "LOGIN_INFO" in yt_names
+        has_sid = any(name in yt_names for name in _YT_AUTH_SID_NAMES)
+        result["valid"] = True
+        result["total"] = len(cookies)
+        result["youtube"] = len(yt_names)
+        result["has_auth"] = bool(has_login and has_sid)
+        return result
+    except Exception as exc:
+        result["error"] = f"not a valid Netscape cookies file ({type(exc).__name__})"
+        return result
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 class YTDLPResolver:
     VALID_METHODS = VALID_METHODS
 
@@ -238,20 +359,67 @@ class YTDLPResolver:
             self._warned_missing_cookies = True
         return ""
 
+    def _read_normalized_cookies(self) -> str:
+        path = self._resolved_cookies_file()
+        if not path:
+            return ""
+        try:
+            raw = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            log.warning("Unable to read YTDLP_COOKIES_FILE (%s): %s", path, exc)
+            return ""
+        return normalize_netscape_cookies(raw)
+
+    def cookie_status(self) -> dict[str, Any]:
+        return inspect_cookies_file(self.cookies_file)
+
+    @contextmanager
+    def _temp_cookie_file(self) -> Iterator[str | None]:
+        text = self._read_normalized_cookies()
+        if not text:
+            yield None
+            return
+        tmp_path: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w", suffix=".txt", encoding="utf-8", newline="\n", delete=False
+            ) as tf:
+                tmp_path = tf.name
+                tf.write(text)
+            os.chmod(tmp_path, 0o600)
+            yield tmp_path
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
     def _parse_js_runtimes(self) -> dict[str, dict[str, str]]:
         runtimes: dict[str, dict[str, str]] = {}
-        if not self.js_runtime:
+        if self.js_runtime:
+            if self.js_runtime.lower() in {"none", "off", "false"}:
+                return runtimes
+            for item in self.js_runtime.split(","):
+                part = item.strip()
+                if not part:
+                    continue
+                name, _, binary_path = part.partition(":")
+                key = name.strip().lower()
+                if not key:
+                    continue
+                runtimes[key] = {"path": binary_path.strip()} if binary_path.strip() else {}
             return runtimes
-        for item in self.js_runtime.split(","):
-            part = item.strip()
-            if not part:
-                continue
-            name, _, binary_path = part.partition(":")
-            key = name.strip().lower()
-            if not key:
-                continue
-            runtimes[key] = {"path": binary_path.strip()} if binary_path.strip() else {}
+        # yt-dlp only enables deno by default; auto-enable any installed JS
+        # runtime so cookie-authenticated YouTube extraction works when only
+        # Node (e.g. GitHub Actions ubuntu-latest) is installed.
+        for candidate in ("deno", "node", "quickjs", "bun"):
+            if shutil.which(candidate):
+                runtimes[candidate] = {}
         return runtimes
+
+    def active_js_runtimes(self) -> list[str]:
+        return list(self._parse_js_runtimes().keys())
 
     def _parse_player_clients(self) -> list[str]:
         if not self.player_clients:
@@ -267,6 +435,8 @@ class YTDLPResolver:
         outtmpl: str | None = None,
     ) -> dict[str, Any]:
         opts: dict[str, Any] = dict(self.base)
+        opts["no_warnings"] = False
+        opts["logger"] = _YTDLPLogger()
         opts["format"] = self._format_for(media_type)
         opts["skip_download"] = not download
         opts["extract_flat"] = extract_flat
@@ -274,9 +444,11 @@ class YTDLPResolver:
         opts["geo_bypass"] = True
         opts["nocheckcertificate"] = False
 
-        cookies = self._resolved_cookies_file()
-        if cookies:
-            opts["cookiefile"] = cookies
+        # Pass an in-memory copy so yt-dlp cannot overwrite or race on the
+        # user's cookies.txt file across concurrent calls or transient errors.
+        cookie_text = self._read_normalized_cookies()
+        if cookie_text:
+            opts["cookiefile"] = io.StringIO(cookie_text)
         if self.proxy:
             opts["proxy"] = self.proxy
 
@@ -310,7 +482,9 @@ class YTDLPResolver:
             return [binary]
         raise RuntimeError("yt-dlp is not installed")
 
-    def _cli_common_args(self, media_type: str) -> list[str]:
+    def _cli_common_args(
+        self, media_type: str, *, cookie_path: str | None = None
+    ) -> list[str]:
         args = [
             "--no-warnings",
             "--no-playlist",
@@ -320,15 +494,14 @@ class YTDLPResolver:
             "-f",
             self._format_for(media_type),
         ]
-        cookies = self._resolved_cookies_file()
+        cookies = cookie_path if cookie_path is not None else self._resolved_cookies_file()
         if cookies:
             args.extend(["--cookies", cookies])
         if self.proxy:
             args.extend(["--proxy", self.proxy])
-        for item in self.js_runtime.split(","):
-            part = item.strip()
-            if part:
-                args.extend(["--js-runtimes", part])
+        for name, cfg in self._parse_js_runtimes().items():
+            rt_path = cfg.get("path", "")
+            args.extend(["--js-runtimes", f"{name}:{rt_path}" if rt_path else name])
         clients = self._parse_player_clients()
         if clients:
             args.extend(["--extractor-args", f"youtube:player_client={','.join(clients)}"])
@@ -370,25 +543,30 @@ class YTDLPResolver:
     async def _run_cli_json(
         self, target: str, media_type: str, *, extra_args: list[str] | None = None
     ) -> dict[str, Any]:
-        cmd = self._cli_base_cmd() + self._cli_common_args(media_type) + ["-J"]
-        if extra_args:
-            cmd.extend(extra_args)
-        cmd.extend(["--", target])
-
-        async with self._semaphore:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+        with self._temp_cookie_file() as cookie_path:
+            cmd = (
+                self._cli_base_cmd()
+                + self._cli_common_args(media_type, cookie_path=cookie_path or "")
+                + ["-J"]
             )
-            try:
-                stdout, stderr = await asyncio.wait_for(
-                    proc.communicate(), timeout=self.timeout
+            if extra_args:
+                cmd.extend(extra_args)
+            cmd.extend(["--", target])
+
+            async with self._semaphore:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
                 )
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.communicate()
-                raise RuntimeError("yt-dlp CLI timed out")
+                try:
+                    stdout, stderr = await asyncio.wait_for(
+                        proc.communicate(), timeout=self.timeout
+                    )
+                except asyncio.TimeoutError:
+                    proc.kill()
+                    await proc.communicate()
+                    raise RuntimeError("yt-dlp CLI timed out")
 
         if proc.returncode != 0:
             err_msg = stderr.decode("utf-8", errors="replace").strip()
@@ -635,35 +813,40 @@ class YTDLPResolver:
     async def _download_via_cli(
         self, track: Track, mt: str, outtmpl: str
     ) -> Path | None:
-        cmd = self._cli_base_cmd() + self._cli_common_args(mt) + [
-            "--no-overwrites",
-            "--continue",
-            "--match-filter",
-            "!is_live",
-            "-o",
-            outtmpl,
-            "--print",
-            "after_move:filepath",
-        ]
-        if mt == "video":
-            cmd.extend(["--merge-output-format", "mp4"])
-        cmd.extend(["--", track.url])
         dl_timeout = max(self.timeout * 10, 300)
-
-        async with self._semaphore:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+        with self._temp_cookie_file() as cookie_path:
+            cmd = (
+                self._cli_base_cmd()
+                + self._cli_common_args(mt, cookie_path=cookie_path or "")
+                + [
+                    "--no-overwrites",
+                    "--continue",
+                    "--match-filter",
+                    "!is_live",
+                    "-o",
+                    outtmpl,
+                    "--print",
+                    "after_move:filepath",
+                ]
             )
-            try:
-                stdout, stderr = await asyncio.wait_for(
-                    proc.communicate(), timeout=dl_timeout
+            if mt == "video":
+                cmd.extend(["--merge-output-format", "mp4"])
+            cmd.extend(["--", track.url])
+
+            async with self._semaphore:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
                 )
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.communicate()
-                raise RuntimeError("yt-dlp download timed out")
+                try:
+                    stdout, stderr = await asyncio.wait_for(
+                        proc.communicate(), timeout=dl_timeout
+                    )
+                except asyncio.TimeoutError:
+                    proc.kill()
+                    await proc.communicate()
+                    raise RuntimeError("yt-dlp download timed out")
 
         if proc.returncode != 0:
             err_msg = stderr.decode("utf-8", errors="replace").strip()

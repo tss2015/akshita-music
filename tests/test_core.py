@@ -21,7 +21,7 @@ from database.database import Database
 from database.repository import Repository
 from music.player import MediaPlayer
 from music.queue import Track, TrackQueue
-from music.resolver import YTDLPResolver
+from music.resolver import YTDLPResolver, inspect_cookies_file, normalize_netscape_cookies
 from services.admin import AdminService
 from services.cleanup import CacheCleaner
 from services.monitoring import Monitor
@@ -1357,3 +1357,65 @@ def test_web_admin_panel_auth_and_endpoints(tmp_path: Path, monkeypatch):
         await db.close()
 
     asyncio.run(run())
+
+
+def test_resolver_cookies_normalization_validation_and_js_runtime(tmp_path: Path):
+    import io
+
+    # BOM + CRLF + leading blank lines + missing Netscape header (including #HttpOnly_) normalized.
+    raw = (
+        "\ufeff\r\n\r\n"
+        "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1899999999\tLOGIN_INFO\tval1\r\n"
+        ".youtube.com\tTRUE\t/\tTRUE\t1899999999\tSAPISID\tval2\r\n"
+        ".example.com\tTRUE\t/\tFALSE\t1899999999\tOTHER\tx\r\n"
+    )
+    cleaned = normalize_netscape_cookies(raw)
+    assert cleaned.startswith("# Netscape HTTP Cookie File\n")
+    assert "\r" not in cleaned and "\ufeff" not in cleaned
+
+    cf = tmp_path / "cookies.txt"
+    cf.write_text(raw, encoding="utf-8", newline="")
+    status = inspect_cookies_file(cf)
+    assert status["valid"] is True
+    assert status["total"] == 3
+    assert status["youtube"] == 2
+    assert status["has_auth"] is True
+
+    # JSON cookies flagged cleanly.
+    jf = tmp_path / "cookies.json"
+    jf.write_text('[{"domain": ".youtube.com", "name": "SID", "value": "x"}]', encoding="utf-8")
+    jstatus = inspect_cookies_file(jf)
+    assert jstatus["valid"] is False and "JSON" in jstatus["error"]
+
+    # Missing file flagged cleanly.
+    mstatus = inspect_cookies_file(tmp_path / "missing.txt")
+    assert mstatus["configured"] is True and mstatus["exists"] is False and mstatus["valid"] is False
+
+    # Unconfigured.
+    ustatus = inspect_cookies_file("")
+    assert ustatus["configured"] is False
+
+    # Resolver passes in-memory StringIO (never mutates original file) and auto-detects installed JS runtime.
+    with patch("music.resolver.shutil.which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None):
+        r = YTDLPResolver(cookies_file=str(cf))
+        opts = r._build_opts("audio")
+        assert isinstance(opts["cookiefile"], io.StringIO)
+        assert opts["js_runtimes"] == {"node": {}}
+        assert opts["no_warnings"] is False
+        assert "logger" in opts
+        cli_args = r._cli_common_args("audio")
+        assert "--js-runtimes" in cli_args and "node" in cli_args
+
+        # Explicit "none" disables auto-detection.
+        r_off = YTDLPResolver(js_runtime="none")
+        assert r_off.active_js_runtimes() == []
+        assert "js_runtimes" not in r_off._build_opts("audio")
+
+    # _temp_cookie_file writes normalized copy and cleans it up.
+    r_tmp = YTDLPResolver(cookies_file=str(cf))
+    with r_tmp._temp_cookie_file() as path_str:
+        assert path_str is not None and path_str != str(cf)
+        tp = Path(path_str)
+        assert tp.is_file()
+        assert tp.read_text(encoding="utf-8").startswith("# Netscape HTTP Cookie File\n")
+    assert not tp.exists()

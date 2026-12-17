@@ -77,11 +77,25 @@ async def main() -> None:
 
         await bot.start()
         bot_started = True
+        c_status = supervisor.resolver.cookie_status()
+        if not c_status["configured"]:
+            cookie_note = "none"
+        elif not c_status["exists"]:
+            cookie_note = "missing"
+        elif not c_status["valid"]:
+            cookie_note = f"invalid ({c_status['error']})"
+        else:
+            cookie_note = (
+                f"{c_status['youtube']} yt / auth={'yes' if c_status['has_auth'] else 'no'}"
+            )
+        js_note = ",".join(supervisor.resolver.active_js_runtimes()) or "none"
         log.info(
-            "Akshita Music Bot started on %s:%s (yt-dlp method: %s)",
+            "Akshita Music Bot started on %s:%s (yt-dlp method: %s, js_runtimes: %s, cookies: %s)",
             config.web_host,
             config.web_port,
             config.ytdlp_method,
+            js_note,
+            cookie_note,
         )
         await admin.emit_log(
             f"Akshita Music Bot started (yt-dlp: {config.ytdlp_method})",
