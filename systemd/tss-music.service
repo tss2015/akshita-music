@@ -1,0 +1,17 @@
+[Unit]
+Description=TSS Music Telegram Music and Video VC Platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tss
+WorkingDirectory=/opt/tss-music
+EnvironmentFile=/opt/tss-music/.env
+ExecStart=/opt/tss-music/.venv/bin/python /opt/tss-music/bot.py
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
